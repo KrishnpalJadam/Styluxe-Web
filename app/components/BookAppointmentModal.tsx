@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarCheck, CheckCircle2, Clock3, MapPin, Scissors, X } from "lucide-react";
+import { CalendarCheck, CheckCircle2, Clock3, Layers, MapPin, Scissors, Search, X } from "lucide-react";
 import { bookPublicAppointment, getMiniWebPayload, type MiniWebPayload } from "../lib/api";
 
 type BookAppointmentModalProps = {
@@ -39,6 +39,8 @@ export default function BookAppointmentModal({
   const [confirmed, setConfirmed] = useState<any>(null);
 
   const [branchId, setBranchId] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [serviceSearch, setServiceSearch] = useState("");
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [timeSlot, setTimeSlot] = useState("11:00");
@@ -51,6 +53,8 @@ export default function BookAppointmentModal({
     if (!open) return;
     setError("");
     setConfirmed(null);
+    setSelectedCategory("all");
+    setServiceSearch("");
     setLoading(true);
     getMiniWebPayload()
       .then((data) => {
@@ -75,6 +79,59 @@ export default function BookAppointmentModal({
     if (!branchId) return all;
     return all.filter((s: any) => !s.branchId || s.branchId === branchId);
   }, [payload, branchId]);
+
+  const categoryNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (payload?.categories || []).forEach((c: any) => {
+      if (c?.id && c?.name) map.set(String(c.id), String(c.name));
+    });
+    return map;
+  }, [payload]);
+
+  const getServiceCategoryInfo = (s: any) => {
+    const rawId = String(s.categoryId || s.category?.id || "");
+    const rawName = String(
+      s.category?.name ||
+      categoryNameMap.get(rawId) ||
+      s.categoryName ||
+      ""
+    ).trim();
+    // Filter out empty or pure-numeric imported category names (e.g. "1", "2", "10")
+    const isJunkName = !rawName || /^\d+$/.test(rawName);
+    const cleanName = isJunkName ? "Other Services" : rawName;
+    const key = cleanName.toLowerCase();
+    return { key, name: cleanName, isOther: isJunkName };
+  };
+
+  const branchCategories = useMemo(() => {
+    const counts = new Map<string, { id: string; name: string; count: number; isOther: boolean }>();
+    branchServices.forEach((s: any) => {
+      const { key, name, isOther } = getServiceCategoryInfo(s);
+      const existing = counts.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(key, { id: key, name, count: 1, isOther });
+      }
+    });
+    return Array.from(counts.values()).sort((a, b) => {
+      if (a.isOther !== b.isOther) return a.isOther ? 1 : -1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [branchServices, categoryNameMap]);
+
+  const filteredServices = useMemo(() => {
+    const q = serviceSearch.trim().toLowerCase();
+    return branchServices.filter((s: any) => {
+      const { key, name: catName } = getServiceCategoryInfo(s);
+      const matchCat = selectedCategory === "all" || key === selectedCategory;
+      const matchSearch =
+        !q ||
+        String(s.name || "").toLowerCase().includes(q) ||
+        String(catName || "").toLowerCase().includes(q);
+      return matchCat && matchSearch;
+    });
+  }, [branchServices, selectedCategory, serviceSearch, categoryNameMap]);
 
   const selectedServices = useMemo(
     () => branchServices.filter((s: any) => selectedServiceIds.includes(s.id)),
@@ -239,7 +296,7 @@ export default function BookAppointmentModal({
             <div style={{ fontSize: 11, letterSpacing: "0.14em", textTransform: "uppercase", color: "#d6c7b2", fontWeight: 600 }}>
               Styluxe Salons · Online Desk
             </div>
-            <h3 style={{ margin: "3px 0 0", fontSize: 20, fontWeight: 700 }}>Book Your Appointment</h3>
+            <h3 style={{ margin: "3px 0 0", fontSize: 20, fontWeight: 700, color: "#faf7f2" }}>Book Your Appointment</h3>
           </div>
           <button
             type="button"
@@ -317,6 +374,8 @@ export default function BookAppointmentModal({
                   value={branchId}
                   onChange={(e) => {
                     setBranchId(e.target.value);
+                    setSelectedCategory("all");
+                    setServiceSearch("");
                     setSelectedServiceIds([]);
                   }}
                 >
@@ -328,34 +387,114 @@ export default function BookAppointmentModal({
                 </select>
               </div>
 
+              {/* Category + Search */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+                <div>
+                  <label style={labelStyle}><Layers size={13} /> Select Category</label>
+                  <select
+                    style={inputStyle}
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                  >
+                    <option value="all">All Categories ({branchServices.length})</option>
+                    {branchCategories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name} ({cat.count})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={labelStyle}><Search size={13} /> Search Service</label>
+                  <input
+                    type="text"
+                    style={inputStyle}
+                    placeholder="e.g. Haircut, Facial, Keratin..."
+                    value={serviceSearch}
+                    onChange={(e) => setServiceSearch(e.target.value)}
+                  />
+                </div>
+              </div>
+
               {/* Services */}
               <div>
-                <label style={labelStyle}><Scissors size={13} /> Select Services * ({selectedServices.length} chosen)</label>
-                <div style={{ maxHeight: 170, overflowY: "auto", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8, padding: 2 }}>
-                  {branchServices.map((s: any) => {
-                    const active = selectedServiceIds.includes(s.id);
-                    return (
-                      <button
-                        type="button"
-                        key={s.id}
-                        onClick={() => toggleService(s.id)}
+                <label style={labelStyle}>
+                  <Scissors size={13} /> Select Services * ({selectedServices.length} chosen · showing {filteredServices.length})
+                </label>
+
+                {/* Chosen Services Summary Chips */}
+                {selectedServices.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                    {selectedServices.map((s: any) => (
+                      <span
+                        key={`chip-${s.id}`}
                         style={{
-                          textAlign: "left",
-                          padding: "9px 12px",
-                          borderRadius: 10,
-                          border: active ? "1.5px solid #0d3b26" : "1px solid #d6cfc2",
-                          background: active ? "#e9f3ec" : "#ffffff",
-                          cursor: "pointer"
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          padding: "4px 10px",
+                          borderRadius: 999,
+                          background: "#0d3b26",
+                          color: "#faf7f2",
+                          fontSize: 12,
+                          fontWeight: 600
                         }}
                       >
-                        <div style={{ fontSize: 13, fontWeight: 700, color: "#0d3b26" }}>{s.name}</div>
-                        <div style={{ fontSize: 11, color: "#52665a", marginTop: 2 }}>
-                          ₹{Number(s.price || 0).toFixed(0)} · {s.durationMinutes || 30} min
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        {s.name}
+                        <button
+                          type="button"
+                          onClick={() => toggleService(s.id)}
+                          aria-label={`Remove ${s.name}`}
+                          style={{
+                            background: "none",
+                            border: "none",
+                            color: "#d6c7b2",
+                            cursor: "pointer",
+                            padding: 0,
+                            display: "inline-flex",
+                            alignItems: "center"
+                          }}
+                        >
+                          <X size={13} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {filteredServices.length === 0 ? (
+                  <div style={{ padding: "20px 14px", textAlign: "center", background: "#fff", border: "1px dashed #d6cfc2", borderRadius: 10, fontSize: 13, color: "#52665a" }}>
+                    No services found for this filter. Try choosing another category or clearing your search.
+                  </div>
+                ) : (
+                  <div style={{ maxHeight: 190, overflowY: "auto", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8, padding: 2 }}>
+                    {filteredServices.map((s: any) => {
+                      const active = selectedServiceIds.includes(s.id);
+                      const catName = getServiceCategoryInfo(s).name;
+                      return (
+                        <button
+                          type="button"
+                          key={s.id}
+                          onClick={() => toggleService(s.id)}
+                          style={{
+                            textAlign: "left",
+                            padding: "9px 12px",
+                            borderRadius: 10,
+                            border: active ? "1.5px solid #0d3b26" : "1px solid #d6cfc2",
+                            background: active ? "#e9f3ec" : "#ffffff",
+                            cursor: "pointer"
+                          }}
+                        >
+                          <div style={{ fontSize: 13, fontWeight: 700, color: "#0d3b26" }}>{s.name}</div>
+                          <div style={{ fontSize: 11, color: "#52665a", marginTop: 2 }}>
+                            ₹{Number(s.price || 0).toFixed(0)} · {s.durationMinutes || 30} min
+                            {selectedCategory === "all" && catName ? ` · ${catName}` : ""}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Date + Time */}
