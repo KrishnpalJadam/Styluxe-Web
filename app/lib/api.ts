@@ -363,10 +363,26 @@ export async function submitFranchisePabblyInquiry(payload: {
   city: string;
   state: string;
   startDate: string;
+  whenToStart?: string;
   hasSpace: string;
   source?: string;
 }) {
-  return postFranchiseEnquiry(payload);
+  const res = await fetch("/api/franchise-pabbly", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json.message || "Unable to submit your enquiry. Please try again.");
+  }
+
+  // Also sync lead to Skillify Enquiries in the background (non-blocking)
+  postFranchiseEnquiry(payload).catch((err) => {
+    console.warn("[Skillify Franchise Sync] Background sync skipped:", err);
+  });
+
+  return json;
 }
 
 export async function submitFranchiseEnquiry(payload: {

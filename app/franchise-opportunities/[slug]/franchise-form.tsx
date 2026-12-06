@@ -167,6 +167,7 @@ export default function FranchiseFormSection({
         phone: formData.phone,
         city: formData.city.trim(),
         state: formData.state,
+        whenToStart: formData.whenToStart,
         startDate: normalizeToYYYYMMDD(formData.whenToStart),
         hasSpace: formData.haveShop,
         source: slug ? `styluxe_opportunity_${slug}` : "styluxe_franchise_website",
