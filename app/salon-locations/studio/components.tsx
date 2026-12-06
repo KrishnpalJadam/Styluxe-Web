@@ -204,29 +204,14 @@ const defaultFacilities = [
   { icon: Accessibility, title: "Wheelchair", detail: "Accessible" },
 ];
 
-const defaultStudioReviews = [
-  {
-    id: "r1",
-    initials: "AR",
-    name: "Ananya Reddy",
-    text: "Spotless, tranquil interiors and truly attentive stylists. My botanical hair spa and layered blowout felt like a five-star spa visit.",
-    stars: 5,
-  },
-  {
-    id: "r2",
-    initials: "RM",
-    name: "Rohan Malhotra",
-    text: "Best men's grooming and beard sculpting in Hyderabad. Zero waiting time with online booking and honest pricing.",
-    stars: 5,
-  },
-  {
-    id: "r3",
-    initials: "PS",
-    name: "Priya Sharma",
-    text: "Tried the Hydra-Luminance facial before a family wedding — my skin looked radiant for days!",
-    stars: 5,
-  },
-];
+const defaultStudioReviews: Array<{
+  id: string;
+  initials: string;
+  name: string;
+  avatar?: string | null;
+  text: string;
+  stars: number;
+}> = [];
 
 const defaultFaqs = [
   {
@@ -321,11 +306,18 @@ export function StoreDataProvider({ children }: { children: ReactNode }) {
           let combined = initialReviews.filter((r: any) => isReviewForCentre(r, targetCentre));
 
           if (reviewsData.status === "fulfilled" && Array.isArray(reviewsData.value)) {
-            const relevantLive = reviewsData.value.filter(
+            const branchSpecific = reviewsData.value.filter(
               (r: any) =>
                 (r.status === "published" || !r.status) && isReviewForCentre(r, targetCentre)
             );
-            for (const rev of relevantLive) {
+            const globalLive = reviewsData.value.filter(
+              (r: any) =>
+                (r.status === "published" || !r.status) &&
+                !r.relatedCentreId &&
+                !r.relatedCentreName &&
+                !r.relatedCentre
+            );
+            for (const rev of [...branchSpecific, ...globalLive]) {
               if (!combined.some((c: any) => c.id === rev.id)) combined.push(rev);
             }
           }
@@ -712,7 +704,11 @@ export function StoreSections() {
   const storeReviews = useMemo(() => {
     if (centre?.reviews && Array.isArray(centre.reviews) && centre.reviews.length > 0) {
       const mapped = centre.reviews
-        .filter((r: any) => isReviewForCentre(r, centre))
+        .filter(
+          (r: any) =>
+            isReviewForCentre(r, centre) ||
+            (!r.relatedCentreId && !r.relatedCentreName && !r.relatedCentre)
+        )
         .map((r: any) => ({
           id: r.id,
           name: r.reviewerName || r.name || "Guest",
@@ -727,7 +723,7 @@ export function StoreSections() {
           text: r.reviewText || r.text || r.comment || "",
           stars: Number(r.starRating || r.stars || r.rating || 5),
         }));
-      if (mapped.length > 0) return mapped;
+      if (mapped.length > 0) return mapped.slice(0, 6);
     }
     return defaultStudioReviews;
   }, [centre]);
@@ -806,41 +802,52 @@ export function StoreSections() {
       </section>
 
       {/* Guest Reviews */}
-      <section className="detailscentres-section">
-        <div className="detailscentres-section-heading">
-          <div>
-            <span className="detailscentres-eyebrow">WHAT OUR GUESTS SAY</span>
-            <h2>Loved by our clients</h2>
+      {storeReviews.length > 0 && (
+        <section className="detailscentres-section">
+          <div className="detailscentres-section-heading">
+            <div>
+              <span className="detailscentres-eyebrow">WHAT OUR GUESTS SAY</span>
+              <h2>Loved by our clients</h2>
+            </div>
+            <div className="detailscentres-review-summary">
+              <Star fill="currentColor" />{" "}
+              <b>
+                {(
+                  storeReviews.reduce((acc: number, r: any) => acc + (r.stars || 5), 0) /
+                  storeReviews.length
+                ).toFixed(1)}
+                /5
+              </b>{" "}
+              <span>
+                {storeReviews.length} {storeReviews.length === 1 ? "review" : "reviews"}
+              </span>
+            </div>
           </div>
-          <div className="detailscentres-review-summary">
-            <Star fill="currentColor" /> <b>{centre?.averageRating || 4.9}/5</b>{" "}
-            <span>{centre?.reviewCount || 312} reviews</span>
-          </div>
-        </div>
 
-        <div className="detailscentres-reviews-grid">
-          {storeReviews.map((review: any) => (
-            <article className="detailscentres-review-card" key={review.id || review.initials}>
-              <div className="detailscentres-avatar">
-                {review.avatar ? (
-                  <img
-                    src={review.avatar}
-                    alt={review.name}
-                    style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
-                  />
-                ) : (
-                  review.initials
-                )}
-              </div>
-              <div>
-                <h3>{review.name}</h3>
-                <div className="detailscentres-stars">{"★".repeat(review.stars || 5)}</div>
-                <p>{review.text}</p>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
+          <div className="detailscentres-reviews-grid">
+            {storeReviews.map((review: any) => (
+              <article className="detailscentres-review-card" key={review.id || review.initials}>
+                <div className="detailscentres-avatar">
+                  {review.avatar ? (
+                    <img
+                      src={review.avatar}
+                      alt={review.name}
+                      style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
+                    />
+                  ) : (
+                    review.initials
+                  )}
+                </div>
+                <div>
+                  <h3>{review.name}</h3>
+                  <div className="detailscentres-stars">{"★".repeat(review.stars || 5)}</div>
+                  <p>{review.text}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Map & Contact */}
       <section className="detailscentres-section">

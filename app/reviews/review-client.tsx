@@ -71,7 +71,7 @@ export function ReviewClient({
 
     // Pagination states
     const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 12;
+    const itemsPerPage = 6;
 
     // Fetch live reviews and categories
     useEffect(() => {
@@ -81,14 +81,14 @@ export function ReviewClient({
         ])
             .then(([dbReviews, dbCategories]) => {
 
-                if (Array.isArray(dbReviews) && dbReviews.length > 0) {
+                if (Array.isArray(dbReviews)) {
                     setItems(
                         dbReviews.map((rev) => ({
                             id: rev.id,
                             type: (rev.categoryId || rev.reviewType || "customer") as
                                 "franchise" | "staff" | "customer",
 
-                            name: rev.reviewerName,
+                            name: rev.reviewerName || "Verified Guest",
 
                             location:
                                 rev.reviewerRole ||
@@ -97,7 +97,7 @@ export function ReviewClient({
                                     : "Styluxe Salons"),
 
                             image: rev.reviewerAvatar || "/images/styluxe/salon-interior.jpg",
-                            review: rev.reviewText,
+                            review: rev.reviewText || "",
                             link: rev.viewMoreLink || undefined,
                             linkName: rev.viewMoreLinkName || "Read More",
                             stars: Number(rev.starRating || 5),

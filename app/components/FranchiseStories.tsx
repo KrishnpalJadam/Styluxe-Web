@@ -17,35 +17,7 @@ type FranchiseStory = {
   stars: number;
 };
 
-const defaultSalonStories: FranchiseStory[] = [
-  {
-    id: "styluxe-1",
-    name: "Ananya Reddy",
-    location: "Styluxe Salon, Jubilee Hills, Hyderabad",
-    image: "/images/styluxe/service-hair.jpg",
-    review:
-      "The calm atmosphere, spotless hygiene, and attention to detail make Styluxe my go-to salon. My hair spa and blowout lasted for days.",
-    stars: 5,
-  },
-  {
-    id: "styluxe-2",
-    name: "Meera Nair",
-    location: "Franchise Partner · Styluxe Kompally",
-    image: "/images/styluxe/service-skin.jpg",
-    review:
-      "From 3D interior execution to stylist training and smart booking software, the Styluxe team made launching our luxury studio effortless.",
-    stars: 5,
-  },
-  {
-    id: "styluxe-3",
-    name: "Rohan Malhotra",
-    location: "Styluxe Salon, Gachibowli, Hyderabad",
-    image: "/images/styluxe/service-grooming.jpg",
-    review:
-      "Finally a unisex salon that treats men's grooming with true craftsmanship. Transparent pricing, polite stylists, and zero waiting time.",
-    stars: 5,
-  },
-];
+const defaultSalonStories: FranchiseStory[] = [];
 
 export default function FranchiseStories() {
   const [stories, setStories] = useState<FranchiseStory[]>(defaultSalonStories);
@@ -85,16 +57,14 @@ export default function FranchiseStories() {
     let mounted = true;
     getReviews({ status: "published" })
       .then((data) => {
-        if (!mounted || !Array.isArray(data) || data.length === 0) return;
+        if (!mounted || !Array.isArray(data)) return;
+        if (data.length === 0) {
+          setStories([]);
+          return;
+        }
 
-        const franchiseReviews = data.filter(
-          (r: any) =>
-            r.reviewType === "franchise" ||
-            r.categoryId === "franchise" ||
-            r.categoryId === "cat-franchise"
-        );
-
-        const listToUse = franchiseReviews.length > 0 ? franchiseReviews : data;
+        const featuredReviews = data.filter((r: any) => Boolean(r.isFeatured));
+        const listToUse = featuredReviews.length > 0 ? [...featuredReviews] : [...data];
         listToUse.sort((a: any, b: any) => {
           const featA = a.isFeatured ? 1 : 0;
           const featB = b.isFeatured ? 1 : 0;
@@ -111,10 +81,7 @@ export default function FranchiseStories() {
             (r.relatedCentre
               ? `${r.relatedCentre.name}, ${r.relatedCentre.city}`
               : "Styluxe Salon Guest"),
-          image:
-            r.reviewerAvatar ||
-            defaultSalonStories[idx % defaultSalonStories.length]?.image ||
-            "/images/styluxe/service-hair.jpg",
+          image: r.reviewerAvatar || "/images/styluxe/salon-interior.jpg",
           review: r.reviewText,
           link: r.viewMoreLink || "",
           linkName: r.viewMoreLinkName || "Read More",
@@ -123,14 +90,18 @@ export default function FranchiseStories() {
 
         setStories(formatted);
       })
-      .catch((err) => {
-        console.warn("[FranchiseStories] Using default stories:", err);
+      .catch(() => {
+        if (mounted) setStories([]);
       });
 
     return () => {
       mounted = false;
     };
   }, []);
+
+  if (stories.length === 0) {
+    return null;
+  }
 
   return (
     <section

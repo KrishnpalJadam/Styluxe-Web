@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CalendarCheck, CheckCircle2, Clock3, MapPin, Scissors, User, X } from "lucide-react";
+import { CalendarCheck, CheckCircle2, Clock3, MapPin, Scissors, X } from "lucide-react";
 import { bookPublicAppointment, getMiniWebPayload, type MiniWebPayload } from "../lib/api";
 
 type BookAppointmentModalProps = {
@@ -40,7 +40,6 @@ export default function BookAppointmentModal({
 
   const [branchId, setBranchId] = useState("");
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
-  const [staffId, setStaffId] = useState("");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [timeSlot, setTimeSlot] = useState("11:00");
   const [customerName, setCustomerName] = useState("");
@@ -75,12 +74,6 @@ export default function BookAppointmentModal({
     const all = payload?.services || [];
     if (!branchId) return all;
     return all.filter((s: any) => !s.branchId || s.branchId === branchId);
-  }, [payload, branchId]);
-
-  const branchStaff = useMemo(() => {
-    const all = payload?.staff || [];
-    if (!branchId) return all;
-    return all.filter((s) => !s.branchId || s.branchId === branchId);
   }, [payload, branchId]);
 
   const selectedServices = useMemo(
@@ -140,7 +133,7 @@ export default function BookAppointmentModal({
       const itemEnd = new Date(cursorMs);
       return {
         serviceId: service.id,
-        staffUserIds: staffId ? [staffId] : [],
+        staffUserIds: [],
         startAt: itemStart.toISOString(),
         endAt: itemEnd.toISOString()
       };
@@ -155,7 +148,6 @@ export default function BookAppointmentModal({
         customerPhone: customerPhone.trim(),
         customerEmail: customerEmail.trim() || undefined,
         branchId,
-        primaryStaffUserId: staffId || undefined,
         title: selectedServices.map((s: any) => s.name).join(", ").slice(0, 120),
         startAt: startDate.toISOString(),
         endAt: endDate.toISOString(),
@@ -281,7 +273,7 @@ export default function BookAppointmentModal({
               <CheckCircle2 size={54} color="#15803d" style={{ margin: "0 auto 12px" }} />
               <h4 style={{ margin: "0 0 6px", fontSize: 20, color: "#0d3b26" }}>Appointment Requested!</h4>
               <p style={{ margin: "0 0 18px", fontSize: 14, color: "#475569" }}>
-                Your booking has been sent directly to the <strong>{confirmed.branchName}</strong> desk.
+                Your request has been sent to the <strong>{confirmed.branchName}</strong> desk. Our team will assign a stylist and confirm your slot shortly.
               </p>
               <div style={{ background: "#ffffff", border: "1px solid #e5dfd3", borderRadius: 12, padding: 16, textAlign: "left", fontSize: 13, marginBottom: 20 }}>
                 <div style={{ marginBottom: 6 }}><strong>Branch:</strong> {confirmed.branchName}</div>
@@ -326,7 +318,6 @@ export default function BookAppointmentModal({
                   onChange={(e) => {
                     setBranchId(e.target.value);
                     setSelectedServiceIds([]);
-                    setStaffId("");
                   }}
                 >
                   {branches.map((b: any) => (
@@ -367,17 +358,8 @@ export default function BookAppointmentModal({
                 </div>
               </div>
 
-              {/* Stylist + Date + Time */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
-                <div>
-                  <label style={labelStyle}><User size={13} /> Stylist (Optional)</label>
-                  <select style={inputStyle} value={staffId} onChange={(e) => setStaffId(e.target.value)}>
-                    <option value="">Any Available Stylist</option>
-                    {branchStaff.map((st) => (
-                      <option key={st.id} value={st.id}>{st.name}</option>
-                    ))}
-                  </select>
-                </div>
+              {/* Date + Time */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
                 <div>
                   <label style={labelStyle}><CalendarCheck size={13} /> Date *</label>
                   <input
@@ -442,7 +424,7 @@ export default function BookAppointmentModal({
                     opacity: submitting ? 0.7 : 1
                   }}
                 >
-                  {submitting ? "Confirming..." : "Confirm Appointment"}
+                  {submitting ? "Submitting Request..." : "Request Appointment"}
                 </button>
               </div>
             </form>

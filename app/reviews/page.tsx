@@ -18,7 +18,7 @@ function mapDbReviewToReviewItem(rev: any): ReviewItem {
     };
 }
 
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic";
 
 const siteUrl =
     process.env.NEXT_PUBLIC_SITE_URL || "https://www.styluxe.in";
@@ -66,148 +66,56 @@ const reviewCategories: ReviewCategory[] = [
     { id: "customer", name: "Client Reviews", icon: "customer" },
 ];
 
-const reviews: ReviewItem[] = [
-    {
-        id: "default-1",
-        type: "franchise",
-        name: "Mr. Vikram Reddy",
-        location: "Styluxe Salon Kompally, Hyderabad",
-        image: "/images/styluxe/franchise-studio.jpg",
-        review:
-            "From architectural floor plans to recruiting and certifying our stylists, the Styluxe corporate team handled every step seamlessly. Our studio reached strong monthly bookings in the very first quarter.",
-        stars: 5,
-        isFeatured: true,
-    },
-    {
-        id: "default-2",
-        type: "franchise",
-        name: "Ms. Meera Deshmukh",
-        location: "Styluxe Salon Jubilee Hills, Hyderabad",
-        image: "/images/styluxe/salon-interior.jpg",
-        review:
-            "The transparency in setup costs, hygiene protocols, and CRM booking automation sets Styluxe apart. Clients immediately notice the calm botanical ambience and keep returning.",
-        stars: 5,
-        isFeatured: true,
-    },
-    {
-        id: "default-3",
-        type: "franchise",
-        name: "Mr. Rohan Kapoor",
-        location: "Styluxe Salon Vijay Nagar, Indore",
-        image: "/images/styluxe/salon-equipment.jpg",
-        review:
-            "Investing in Styluxe gave me a structured, high-margin salon business without needing prior beauty industry experience. Their ongoing technical training keeps our service quality unmatched.",
-        stars: 5,
-    },
-    {
-        id: "staff-1",
-        type: "staff",
-        name: "Aarav Sharma",
-        location: "Senior Hair Director, Hyderabad",
-        image: "/images/styluxe/service-hair.jpg",
-        review:
-            "The Styluxe Academy upskills us regularly in global balayage, hair spa, and keratin techniques. Working in such a spotless, uplifting studio makes every client transformation rewarding.",
-        stars: 5,
-    },
-    {
-        id: "staff-2",
-        type: "staff",
-        name: "Priya Verma",
-        location: "Lead Aesthetician, Bengaluru",
-        image: "/images/styluxe/service-skin.jpg",
-        review:
-            "Our hygiene standards and dermatologically trusted botanical skin ranges let us deliver real, visible glow results. Clients trust our recommendations because we genuinely put care first.",
-        stars: 5,
-    },
-    {
-        id: "customer-1",
-        type: "customer",
-        name: "Ananya Mehta",
-        location: "Styluxe Salon, Hyderabad",
-        image: "/images/styluxe/hero-salon.jpg",
-        review:
-            "Hands down the cleanest, most calming salon I have visited. My keratin smoothing and layered blowout stayed glossy for weeks—truly affordable luxury.",
-        stars: 5,
-        isFeatured: true,
-    },
-    {
-        id: "customer-2",
-        type: "customer",
-        name: "Rahul Jain",
-        location: "Styluxe Salon, Indore",
-        image: "/images/styluxe/service-grooming.jpg",
-        review:
-            "Booked my haircut, beard sculpting, and charcoal detox ritual online with zero waiting time. Every tool was freshly sanitized and the stylists really listened to what suited me.",
-        stars: 5,
-    },
-    {
-        id: "customer-3",
-        type: "customer",
-        name: "Simran Patel",
-        location: "Styluxe Salon, Bhopal",
-        image: "/images/styluxe/service-makeup.jpg",
-        review:
-            "Booked my bridal reception makeup and gel manicure at Styluxe. The finish looked luminous and natural both in person and in every photograph.",
-        stars: 5,
-    },
-    {
-        id: "customer-4",
-        type: "customer",
-        name: "Kavya Nair",
-        location: "Styluxe Salon, Vijayawada",
-        image: "/images/styluxe/service-nails.jpg",
-        review:
-            "Loved the signature hydra-glow facial and spa pedicure. The warm cream-and-forest aesthetic feels like a serene boutique spa right in the neighbourhood.",
-        stars: 5,
-    },
-];
+const reviews: ReviewItem[] = [];
 
-const reviewsSchema = {
-    "@context": "https://schema.org",
-    "@graph": [
-        {
-            "@type": "CollectionPage",
-            "@id": `${siteUrl}/reviews#page`,
-            name: "Styluxe Salons Reviews",
-            url: `${siteUrl}/reviews`,
-            description:
-                "Reviews and stories from Styluxe Salons franchise partners, certified stylists, and clients.",
-            mainEntity: {
-                "@type": "ItemList",
-                itemListElement: reviews.map((review, index) => ({
-                    "@type": "ListItem",
-                    position: index + 1,
-                    item: {
-                        "@type": "Review",
-                        name: `${review.type} review by ${review.name}`,
-                        reviewBody: review.review,
-                        reviewRating: {
-                            "@type": "Rating",
-                            ratingValue: review.stars,
-                            bestRating: 5,
+function buildReviewsSchema(liveReviews: ReviewItem[]) {
+    return {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "CollectionPage",
+                "@id": `${siteUrl}/reviews#page`,
+                name: "Styluxe Salons Reviews",
+                url: `${siteUrl}/reviews`,
+                description:
+                    "Reviews and stories from Styluxe Salons franchise partners, certified stylists, and clients.",
+                mainEntity: {
+                    "@type": "ItemList",
+                    itemListElement: liveReviews.map((review, index) => ({
+                        "@type": "ListItem",
+                        position: index + 1,
+                        item: {
+                            "@type": "Review",
+                            name: `${review.type} review by ${review.name}`,
+                            reviewBody: review.review,
+                            reviewRating: {
+                                "@type": "Rating",
+                                ratingValue: review.stars,
+                                bestRating: 5,
+                            },
+                            author: { "@type": "Person", name: review.name },
                         },
-                        author: { "@type": "Person", name: review.name },
-                    },
-                })),
-            },
-        },
-        {
-            "@type": "BreadcrumbList",
-            itemListElement: [
-                { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
-                {
-                    "@type": "ListItem",
-                    position: 2,
-                    name: "Reviews",
-                    item: `${siteUrl}/reviews`,
+                    })),
                 },
-            ],
-        },
-    ],
-};
+            },
+            {
+                "@type": "BreadcrumbList",
+                itemListElement: [
+                    { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
+                    {
+                        "@type": "ListItem",
+                        position: 2,
+                        name: "Reviews",
+                        item: `${siteUrl}/reviews`,
+                    },
+                ],
+            },
+        ],
+    };
+}
 
 export default async function ReviewPage() {
-    let items = reviews;
+    let items: ReviewItem[] = reviews;
     let categories = reviewCategories;
 
     try {
@@ -215,7 +123,7 @@ export default async function ReviewPage() {
             getReviews({ status: "published" }),
             getReviewCategories(),
         ]);
-        if (Array.isArray(dbReviews) && dbReviews.length > 0) {
+        if (Array.isArray(dbReviews)) {
             items = dbReviews.map(mapDbReviewToReviewItem);
         }
         if (Array.isArray(dbCategories) && dbCategories.length > 0) {
@@ -224,8 +132,10 @@ export default async function ReviewPage() {
                 : [{ id: "all", name: "All Reviews", icon: "all" }, ...dbCategories];
         }
     } catch (e) {
-        // Fallback to curated Styluxe reviews if backend is unavailable
+        // Leave empty if backend is unavailable
     }
+
+    const reviewsSchema = buildReviewsSchema(items);
 
     return (
         <>
