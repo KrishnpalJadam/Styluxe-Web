@@ -227,35 +227,92 @@ export async function getFeaturedProducts(limit = 6) {
 }
 
 // 2. Common Menu (Services & Categories from Skillify)
-export async function getCommonMenu(categoryId?: string, limit: number = 200) {
+function normalizeServiceCategory(rawName?: string | null) {
+  const trimmed = String(rawName || "").trim();
+  const isJunk = !trimmed || /^\d+$/.test(trimmed);
+  const name = isJunk ? "Other Services" : trimmed;
+  const slug = slugify(name) || "other-services";
+  return { id: slug, name, slug, isOther: isJunk };
+}
+
+export async function getCommonMenu(categoryId?: string, limit: number = 500) {
   const payload = await getMiniWebPayload();
   if (!payload?.services?.length) return [];
-  let list = payload.services;
+
+  const catNameById = new Map<string, string>();
+  (payload.categories || []).forEach((c: any) => {
+    if (c?.id && c?.name) catNameById.set(String(c.id), String(c.name));
+  });
+
+  let mapped = payload.services.map((s: any) => {
+    const rawCatName = s.category?.name || catNameById.get(String(s.categoryId || "")) || "";
+    const cat = normalizeServiceCategory(rawCatName);
+    return {
+      id: s.id,
+      name: s.name,
+      title: s.name,
+      price: Number(s.price || 0),
+      durationMinutes: Number(s.durationMinutes || 30),
+      description: s.description || "",
+      image: s.imageUrl || "/images/styluxe/salon-interior.jpg",
+      categoryId: cat.id,
+      category: { id: cat.id, name: cat.name, slug: cat.slug },
+      branchId: s.branchId || null
+    };
+  });
+
   if (categoryId) {
-    list = list.filter((s: any) => String(s.categoryId) === String(categoryId));
+    const target = slugify(categoryId);
+    mapped = mapped.filter(
+      (s: any) => s.categoryId === categoryId || s.categoryId === target
+    );
   }
-  return list.slice(0, limit).map((s: any) => ({
-    id: s.id,
-    name: s.name,
-    title: s.name,
-    price: Number(s.price || 0),
-    durationMinutes: Number(s.durationMinutes || 30),
-    description: s.description || "",
-    image: s.imageUrl || "/images/styluxe/salon-interior.jpg",
-    categoryId: s.categoryId,
-    category: s.category || null,
-    branchId: s.branchId || null
-  }));
+  return mapped.slice(0, limit);
 }
 
 export async function getCommonCategories() {
   const payload = await getMiniWebPayload();
-  if (!payload?.categories?.length) return [];
-  return payload.categories.map((c: any) => ({
-    id: c.id,
-    name: c.name,
-    slug: slugify(c.name)
-  }));
+  if (!payload) return [];
+
+  const catNameById = new Map<string, string>();
+  (payload.categories || []).forEach((c: any) => {
+    if (c?.id && c?.name) catNameById.set(String(c.id), String(c.name));
+  });
+
+  const counts = new Map<string, { id: string; name: string; slug: string; isOther: boolean; count: number }>();
+
+  if (Array.isArray(payload.services) && payload.services.length > 0) {
+    payload.services.forEach((s: any) => {
+      const rawCatName = s.category?.name || catNameById.get(String(s.categoryId || "")) || "";
+      const cat = normalizeServiceCategory(rawCatName);
+      const existing = counts.get(cat.id);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        counts.set(cat.id, { ...cat, count: 1 });
+      }
+    });
+  } else if (Array.isArray(payload.categories)) {
+    payload.categories.forEach((c: any) => {
+      const cat = normalizeServiceCategory(c?.name);
+      if (!cat.isOther && !counts.has(cat.id)) {
+        counts.set(cat.id, { ...cat, count: 0 });
+      }
+    });
+  }
+
+  return Array.from(counts.values())
+    .sort((a, b) => {
+      if (a.isOther !== b.isOther) return a.isOther ? 1 : -1;
+      return a.name.localeCompare(b.name);
+    })
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      status: "active",
+      _count: { menuItems: c.count }
+    }));
 }
 
 // 3. Offers (Global Mini Web Offers + Skillify Catalog Offers)

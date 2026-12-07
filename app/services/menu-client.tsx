@@ -116,7 +116,7 @@ export function MenuClient({ categories, items }: MenuClientProps) {
       try {
         const [apiCategories, apiItems] = await Promise.all([
           getCommonCategories(),
-          getCommonMenu(undefined, 200),
+          getCommonMenu(undefined, 500),
         ]);
 
         if (mounted && Array.isArray(apiCategories) && apiCategories.length > 0) {
