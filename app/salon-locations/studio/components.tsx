@@ -35,6 +35,14 @@ import {
   getMoments,
 } from "../../lib/api";
 import BookAppointmentModal from "../../components/BookAppointmentModal";
+import {
+  fetchOsrmDrivingDistances,
+  formatDrivingLabel,
+  geocodeAddressOsm,
+  getCachedUserCoords,
+  requestBrowserLocation,
+  type DrivingDistanceInfo,
+} from "../../lib/osrm";
 
 const ORDERED_DAYS = [
   { key: "monday", label: "Monday" },
@@ -768,6 +776,47 @@ export function StoreSections() {
     [centre, centreName, address]
   );
 
+  const [drivingInfo, setDrivingInfo] = useState<DrivingDistanceInfo | null>(null);
+  const [locatingStudio, setLocatingStudio] = useState(false);
+
+  const computeStudioDistance = async (askPermission = false) => {
+    let origin = getCachedUserCoords();
+    if (!origin && askPermission) {
+      setLocatingStudio(true);
+      try {
+        origin = await requestBrowserLocation();
+      } catch {
+        setLocatingStudio(false);
+        return;
+      }
+    }
+    if (!origin) return;
+    setLocatingStudio(true);
+    try {
+      let destLat = centre?.latitude != null ? Number(centre.latitude) : null;
+      let destLng = centre?.longitude != null ? Number(centre.longitude) : null;
+      if (destLat == null || destLng == null) {
+        const geocoded = await geocodeAddressOsm(`${centreName}, ${address}`);
+        if (geocoded) {
+          destLat = geocoded.lat;
+          destLng = geocoded.lng;
+        }
+      }
+      if (destLat != null && destLng != null) {
+        const res = await fetchOsrmDrivingDistances(origin, [
+          { id: centre?.id || "studio", lat: destLat, lng: destLng },
+        ]);
+        setDrivingInfo(res[String(centre?.id || "studio")] || null);
+      }
+    } finally {
+      setLocatingStudio(false);
+    }
+  };
+
+  useEffect(() => {
+    computeStudioDistance(false);
+  }, [centre?.id, centre?.latitude, centre?.longitude, address]);
+
   return (
     <>
       {/* Popular Services */}
@@ -914,6 +963,47 @@ export function StoreSections() {
               <p>
                 <MapPin size={17} /> {address}
               </p>
+              <div style={{ marginTop: 10 }}>
+                {drivingInfo ? (
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 7,
+                      padding: "7px 12px",
+                      borderRadius: 999,
+                      background: "#e9f3ec",
+                      color: "#0d3b26",
+                      fontSize: 13,
+                      fontWeight: 700
+                    }}
+                  >
+                    <Navigation size={14} /> {formatDrivingLabel(drivingInfo)} (OSRM)
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => computeStudioDistance(true)}
+                    disabled={locatingStudio}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      padding: "7px 13px",
+                      borderRadius: 999,
+                      border: "1px solid #0d3b26",
+                      background: "#fff",
+                      color: "#0d3b26",
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: locatingStudio ? "not-allowed" : "pointer"
+                    }}
+                  >
+                    <Navigation size={13} />
+                    {locatingStudio ? "Calculating..." : "Check Driving Distance (OSRM)"}
+                  </button>
+                )}
+              </div>
             </article>
 
             <article className="detailscentres-hours-panel">

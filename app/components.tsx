@@ -219,6 +219,7 @@ export function Footer() {
             <Link href="/salon-locations">Salon Locations</Link>
             <Link href="/salon-franchise-india#apply">Salon Franchise</Link>
             <Link href="/news">News &amp; Journal</Link>
+            <Link href="/careers">Careers</Link>
           </div>
         </div>
 

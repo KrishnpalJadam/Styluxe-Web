@@ -94,11 +94,6 @@ const nextConfig: NextConfig = {
         destination: "/franchise/:slug/",
         statusCode: 301,
       },
-      {
-        source: "/careers",
-        destination: "/",
-        statusCode: 301,
-      },
     ];
   },
 };

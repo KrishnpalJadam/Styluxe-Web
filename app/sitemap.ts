@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { BLOG_POSTS } from "./news/blog-data";
+import { getAllCareerJobs } from "./careers/careers-data";
 import { getBlogs, getCentres, getFranchiseOpportunities } from "./lib/api";
 
 export const dynamic = "force-static";
@@ -22,6 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ["/reviews/", 0.85, "weekly"],
     ["/news/", 0.85, "weekly"],
     ["/our-team/", 0.75, "monthly"],
+    ["/careers/", 0.85, "weekly"],
     ["/privacy-policy/", 0.5, "yearly"],
   ];
 
@@ -129,5 +131,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.warn("[sitemap] Failed to fetch salon studios:", err);
   }
 
-  return [...staticPages, ...newsPages, ...franchisePages, ...studioPages];
+  // 5. Careers Job Details Pages (/careers/[slug]/)
+  const careerPages: MetadataRoute.Sitemap = getAllCareerJobs().map((job) => ({
+    url: `${base}/careers/${encodeURIComponent(job.slug)}/`,
+    lastModified: job.postedDate ? new Date(job.postedDate) : STATIC_LAST_MODIFIED,
+    changeFrequency: "weekly" as const,
+    priority: 0.8,
+  }));
+
+  return [...staticPages, ...newsPages, ...franchisePages, ...studioPages, ...careerPages];
 }

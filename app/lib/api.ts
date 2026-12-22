@@ -183,6 +183,19 @@ export async function getMiniWebPayload(forceRefresh = false): Promise<MiniWebPa
 function mapBranchToCentre(branch: any, payload: MiniWebPayload): any {
   const details = payload.miniWeb?.branchDetails?.[branch.id] || {};
   const locality = details.locality || branch.name;
+  const lat =
+    branch.latitude != null && !Number.isNaN(Number(branch.latitude))
+      ? Number(branch.latitude)
+      : details.latitude != null && !Number.isNaN(Number(details.latitude))
+        ? Number(details.latitude)
+        : null;
+  const lng =
+    branch.longitude != null && !Number.isNaN(Number(branch.longitude))
+      ? Number(branch.longitude)
+      : details.longitude != null && !Number.isNaN(Number(details.longitude))
+        ? Number(details.longitude)
+        : null;
+
   return {
     id: branch.id,
     branchId: branch.id,
@@ -193,11 +206,18 @@ function mapBranchToCentre(branch: any, payload: MiniWebPayload): any {
     city: details.city || payload.salon?.city || "Hyderabad",
     state: details.state || "Telangana",
     country: details.country || payload.salon?.country || "India",
-    phone: branch.phone || payload.miniWeb?.contact?.phone || payload.salon?.phone || "",
-    whatsappNumber: payload.miniWeb?.contact?.whatsappNumber || branch.phone || payload.salon?.phone || "",
-    hours: details.hours || "9:30 AM – 9:30 PM",
+    pincode: details.pincode || "",
+    phone: details.phone || branch.phone || payload.miniWeb?.contact?.phone || payload.salon?.phone || "",
+    contactNumber: details.phone || branch.phone || payload.miniWeb?.contact?.phone || payload.salon?.phone || "",
+    whatsappNumber: details.whatsappNumber || branch.phone || payload.miniWeb?.contact?.whatsappNumber || payload.salon?.phone || "",
+    email: details.email || branch.email || payload.miniWeb?.contact?.email || payload.salon?.email || "",
+    hours: details.hours || branch.businessHours || "9:30 AM – 9:30 PM",
+    weeklyOff: details.weeklyOff || branch.weeklyOff || "",
+    latitude: lat,
+    longitude: lng,
     coverImage: details.coverImage || "/images/styluxe/salon-interior.jpg",
     mapUrl: details.mapUrl || "",
+    description: details.description || "",
     averageRating: details.rating || 4.9,
     reviewCount: details.reviewCount || 180,
     reviews: [],
