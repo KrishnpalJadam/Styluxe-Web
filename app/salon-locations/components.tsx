@@ -11,10 +11,20 @@ import {
   Sparkles,
   ShieldCheck,
   PhoneCall,
+  Navigation,
 } from "lucide-react";
 import "./components.css";
 import Link from "next/link";
 import { getCentres } from "../lib/api";
+import {
+  fetchOsrmDrivingDistances,
+  formatDrivingLabel,
+  geocodeAddressOsm,
+  getCachedUserCoords,
+  requestBrowserLocation,
+  type DrivingDistanceInfo,
+  type LatLng,
+} from "../lib/osrm";
 import BookAppointmentModal from "../components/BookAppointmentModal";
 
 const STUDIO_IMAGE = "/images/styluxe/salon-interior.jpg";
@@ -33,6 +43,9 @@ type SalonStudio = {
   distance: number;
   hours: string;
   image?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  whatsappNumber?: string;
 };
 
 const defaultSalons: SalonStudio[] = [
@@ -94,12 +107,21 @@ export default function OurCentresContent() {
   const [sortBy, setSortBy] = useState("nearest");
   const [dbSalons, setDbSalons] = useState<any[]>([]);
   const [bookingSalon, setBookingSalon] = useState<SalonStudio | null>(null);
+  const [userCoords, setUserCoords] = useState<LatLng | null>(null);
+  const [distancesBySalonId, setDistancesBySalonId] = useState<Record<string, DrivingDistanceInfo>>({});
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
   const [appliedFilters, setAppliedFilters] = useState({
     country: "India",
     state: "Telangana",
     city: "Hyderabad",
     locality: "All locations",
   });
+
+  useEffect(() => {
+    const cached = getCachedUserCoords();
+    if (cached) setUserCoords(cached);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -116,9 +138,12 @@ export default function OurCentresContent() {
           country: c.country || "India",
           rating: c.averageRating || 4.9,
           reviews: c.reviewCount || 210,
-          distance: 0.8 + i * 1.5,
-          hours: "9:30 AM – 9:30 PM",
+          distance: 9999 + i,
+          hours: c.hours || "9:30 AM – 9:30 PM",
           image: c.coverImage || STUDIO_IMAGE,
+          latitude: c.latitude ?? null,
+          longitude: c.longitude ?? null,
+          whatsappNumber: c.whatsappNumber || c.phone || "",
         }));
         setDbSalons(formatted);
       }
@@ -129,6 +154,49 @@ export default function OurCentresContent() {
   }, []);
 
   const allSalons = dbSalons.length > 0 ? dbSalons : defaultSalons;
+
+  // Compute OSRM driving distances whenever userCoords & salons are available
+  useEffect(() => {
+    if (!userCoords || allSalons.length === 0) return;
+    let active = true;
+    async function computeOsrm() {
+      const destinations: Array<{ id: string | number; lat: number; lng: number }> = [];
+      for (const s of allSalons) {
+        if (s.latitude != null && s.longitude != null) {
+          destinations.push({ id: s.id, lat: Number(s.latitude), lng: Number(s.longitude) });
+        } else {
+          const query = [s.address, s.locality, s.city, s.state, s.country].filter(Boolean).join(", ");
+          const geocoded = await geocodeAddressOsm(query);
+          if (geocoded) {
+            destinations.push({ id: s.id, lat: geocoded.lat, lng: geocoded.lng });
+          }
+        }
+      }
+      if (!active || destinations.length === 0) return;
+      const results = await fetchOsrmDrivingDistances(userCoords!, destinations);
+      if (active) {
+        setDistancesBySalonId(results);
+      }
+    }
+    computeOsrm();
+    return () => {
+      active = false;
+    };
+  }, [userCoords, allSalons]);
+
+  const handleLocateMe = async () => {
+    setLocationError("");
+    setLocating(true);
+    try {
+      const coords = await requestBrowserLocation();
+      setUserCoords(coords);
+      setSortBy("nearest");
+    } catch (err: any) {
+      setLocationError(err?.message || "Location access denied. Please allow location to see OSRM driving distances.");
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const availableCountries = useMemo(() => {
     const list = Array.from(new Set(allSalons.map((c) => c.country).filter(Boolean)));
@@ -190,8 +258,12 @@ export default function OurCentresContent() {
 
     if (sortBy === "rating") return [...filtered].sort((a, b) => b.rating - a.rating);
     if (sortBy === "name") return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
-    return [...filtered].sort((a, b) => a.distance - b.distance);
-  }, [allSalons, appliedFilters, sortBy]);
+    return [...filtered].sort((a, b) => {
+      const distA = distancesBySalonId[String(a.id)]?.distanceKm ?? a.distance;
+      const distB = distancesBySalonId[String(b.id)]?.distanceKm ?? b.distance;
+      return distA - distB;
+    });
+  }, [allSalons, appliedFilters, sortBy, distancesBySalonId]);
 
   function handleSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -341,19 +413,54 @@ export default function OurCentresContent() {
               </p>
             </div>
 
-            <label className="tm-sort-field">
-              <span>Sort by</span>
-              <select
-                value={sortBy}
-                onChange={(event) => setSortBy(event.target.value)}
-                aria-label="Sort salons"
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={handleLocateMe}
+                disabled={locating}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 7,
+                  padding: "10px 15px",
+                  borderRadius: 999,
+                  border: "1px solid #0d3b26",
+                  background: userCoords ? "#e9f3ec" : "#0d3b26",
+                  color: userCoords ? "#0d3b26" : "#faf7f2",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: locating ? "not-allowed" : "pointer",
+                  whiteSpace: "nowrap"
+                }}
               >
-                <option value="nearest">Nearest first</option>
-                <option value="rating">Highest rated</option>
-                <option value="name">Name A–Z</option>
-              </select>
-            </label>
+                <Navigation size={15} />
+                {locating
+                  ? "Calculating Distance..."
+                  : userCoords
+                    ? "Refresh Distance (OSRM)"
+                    : "Show Distance From Me"}
+              </button>
+
+              <label className="tm-sort-field">
+                <span>Sort by</span>
+                <select
+                  value={sortBy}
+                  onChange={(event) => setSortBy(event.target.value)}
+                  aria-label="Sort salons"
+                >
+                  <option value="nearest">Nearest first</option>
+                  <option value="rating">Highest rated</option>
+                  <option value="name">Name A–Z</option>
+                </select>
+              </label>
+            </div>
           </div>
+
+          {locationError && (
+            <div style={{ marginBottom: 14, padding: "10px 14px", borderRadius: 10, background: "#fef2f2", border: "1px solid #fecaca", color: "#b91c1c", fontSize: 13 }}>
+              {locationError}
+            </div>
+          )}
 
           {visibleSalons.length > 0 ? (
             <div className="tm-cafe-grid">
@@ -376,6 +483,26 @@ export default function OurCentresContent() {
                     <div className="tm-cafe-title-row">
                       <h3>{salon.name}</h3>
                     </div>
+
+                    {distancesBySalonId[String(salon.id)] && (
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          padding: "4px 10px",
+                          borderRadius: 999,
+                          background: "#e9f3ec",
+                          color: "#0d3b26",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          marginBottom: 8
+                        }}
+                      >
+                        <Navigation size={13} />
+                        {formatDrivingLabel(distancesBySalonId[String(salon.id)])}
+                      </div>
+                    )}
 
                     <p className="tm-cafe-address">
                       <MapPin size={18} />
