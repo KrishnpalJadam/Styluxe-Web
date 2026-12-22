@@ -4,7 +4,7 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_SKILLIFY_API_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://skillifysalon.ashokagroup.org/respark-api/api/v1";
+  "https://cafeposbackend-production.up.railway.app/api/v1";
 
 export const SALON_SLUG =
   process.env.NEXT_PUBLIC_SALON_SLUG || "skillify";
@@ -124,13 +124,13 @@ export async function getMiniWebPayload(forceRefresh = false): Promise<MiniWebPa
           : [];
       const staff = Array.isArray(catalogJson?.staff)
         ? catalogJson.staff.map((s: any) => ({
-            id: s.id,
-            name: s.user?.name || s.name || "Stylist",
-            roleTitle: s.roleTitle || s.salonRole,
-            branchId: s.branchId || null,
-            branchName: s.branch?.name || null,
-            avatarUrl: s.avatarUrl || null
-          }))
+          id: s.id,
+          name: s.user?.name || s.name || "Stylist",
+          roleTitle: s.roleTitle || s.salonRole,
+          branchId: s.branchId || null,
+          branchName: s.branch?.name || null,
+          avatarUrl: s.avatarUrl || null
+        }))
         : [];
       const catalogOffers = Array.isArray(catalogJson?.offers) ? catalogJson.offers : [];
 
@@ -478,9 +478,9 @@ function normalizeMiniWebBlog(b: any, idx: number) {
       body: Array.isArray(sec.body) && sec.body.length
         ? sec.body
         : String(sec.bodyText || "")
-            .split(/\n\s*\n/)
-            .map((p: string) => p.trim())
-            .filter(Boolean),
+          .split(/\n\s*\n/)
+          .map((p: string) => p.trim())
+          .filter(Boolean),
       bulletPoints: Array.isArray(sec.bulletPoints)
         ? sec.bulletPoints.map((x: any) => String(x || "").trim()).filter(Boolean)
         : undefined,
