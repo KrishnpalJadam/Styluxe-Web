@@ -69,6 +69,10 @@ export interface CareerJob {
   customFormId?: string | null;
   /** Independent ATS Assessment Quiz linkage (null/undefined if unassigned) */
   customQuizId?: string | null;
+  /** Inline screening form returned by live ATS public API */
+  screeningForm?: ScreeningForm | null;
+  /** Inline public-safe MCQ quiz returned by live ATS public API */
+  assessmentQuiz?: PublicAssessmentQuiz | null;
 }
 
 export type ScreeningAnswersMap = Record<string, string | string[]>;
@@ -433,12 +437,123 @@ export const MOCK_CAREER_JOBS: CareerJob[] = [
    DATA ACCESSORS & FUTURE LIVE ATS ADAPTER
    ========================================================================== */
 
-export function getAllCareerJobs(): CareerJob[] {
-  return MOCK_CAREER_JOBS;
+const ATS_API_BASE_URL = (process.env.NEXT_PUBLIC_ATS_API_URL || "").trim();
+
+function normalizeStyluxeEmploymentType(raw?: string): EmploymentType {
+  const val = String(raw || "").toLowerCase();
+  if (val.includes("part")) return "Part-Time";
+  if (val.includes("contract")) return "Contract";
+  return "Full-Time";
 }
 
-export function getCareerJobBySlug(slug: string): CareerJob | undefined {
-  return MOCK_CAREER_JOBS.find((job) => job.slug === slug);
+function normalizeStyluxeWorkMode(raw?: string): WorkMode {
+  const val = String(raw || "").toLowerCase();
+  if (val.includes("hybrid")) return "Hybrid";
+  if (val.includes("field") || val.includes("remote")) return "Field";
+  return "On-Site";
+}
+
+function mapApiJobToCareerJob(raw: Record<string, unknown>): CareerJob {
+  const rawQuiz = raw.assessmentQuiz as Record<string, unknown> | null | undefined;
+  let assessmentQuiz: PublicAssessmentQuiz | null = null;
+  if (rawQuiz && Array.isArray(rawQuiz.questions)) {
+    const questions: PublicQuizQuestion[] = rawQuiz.questions.map(
+      (q: Record<string, unknown>, idx: number) => ({
+        id: String(q.id || `mq-${idx + 1}`),
+        prompt: String(q.prompt || q.question || `Question ${idx + 1}`),
+        options: Array.isArray(q.options) ? q.options.map(String) : [],
+        marks: Number(q.marks) || 1,
+      })
+    );
+    const totalMarks = questions.reduce((sum, q) => sum + q.marks, 0);
+    const neg = (rawQuiz.negativeMarking as Record<string, unknown>) || {};
+    assessmentQuiz = {
+      id: String(rawQuiz.id || raw.customQuizId || ""),
+      name: String(rawQuiz.name || "Assessment Quiz"),
+      description: String(rawQuiz.description || ""),
+      timeLimitSeconds: Number(rawQuiz.timeLimitSeconds) || 600,
+      totalMarks,
+      negativeMarking: {
+        enabled: Boolean(neg.enabled),
+        deductionPerWrong: Number(neg.deductionPerWrong) || 0,
+      },
+      questions,
+    };
+  }
+
+  const rawForm = raw.screeningForm as ScreeningForm | null | undefined;
+
+  return {
+    atsJobId: String(raw.atsJobId || raw.id || ""),
+    slug: String(raw.slug || ""),
+    title: String(raw.title || ""),
+    department: String(raw.department || "Salon Operations"),
+    employmentType: normalizeStyluxeEmploymentType(String(raw.employmentType || "")),
+    workMode: normalizeStyluxeWorkMode(String(raw.workMode || "")),
+    location: String(raw.location || "India"),
+    experience: String(raw.experience || "0–3 years"),
+    salaryRange: raw.salary ? String(raw.salary) : undefined,
+    postedDate: String(raw.postedAt || ""),
+    summary: String(raw.summary || ""),
+    aboutRole: String(raw.description || raw.summary || ""),
+    responsibilities: Array.isArray(raw.responsibilities)
+      ? raw.responsibilities.map(String)
+      : [],
+    qualifications: Array.isArray(raw.requiredSkills)
+      ? raw.requiredSkills.map(String)
+      : [],
+    benefits: Array.isArray(raw.benefits) ? raw.benefits.map(String) : [],
+    customFormId: raw.customFormId ? String(raw.customFormId) : null,
+    customQuizId: raw.customQuizId ? String(raw.customQuizId) : null,
+    screeningForm: rawForm || null,
+    assessmentQuiz,
+  };
+}
+
+export function getAllCareerJobs(): CareerJob[] {
+  return [];
+}
+
+export function getCareerJobBySlug(_slug: string): CareerJob | undefined {
+  return undefined;
+}
+
+export async function fetchLiveCareerJobs(): Promise<CareerJob[] | null> {
+  if (!ATS_API_BASE_URL) return null;
+  try {
+    const res = await fetch(
+      `${ATS_API_BASE_URL.replace(/\/+$/, "")}/jobs`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (Array.isArray(data?.jobs)) {
+      return data.jobs.map((j: Record<string, unknown>) => mapApiJobToCareerJob(j));
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLiveCareerJobBySlug(
+  slug: string
+): Promise<CareerJob | null> {
+  if (!ATS_API_BASE_URL) return null;
+  try {
+    const res = await fetch(
+      `${ATS_API_BASE_URL.replace(/\/+$/, "")}/jobs/${encodeURIComponent(slug)}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.job) {
+      return mapApiJobToCareerJob(data.job as Record<string, unknown>);
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function getScreeningFormById(
@@ -457,64 +572,86 @@ export function getAssessmentQuizById(
 
 /**
  * Ashoka Group ATS Submission Adapter.
- * - When `NEXT_PUBLIC_ATS_API_URL` is configured, submits multipart FormData
- *   directly to the live Ashoka Group ATS endpoint.
- * - In static mock mode (default), builds and returns the linked ATS payload
- *   with a clearly labeled demo confirmation (`isMockSubmission: true`).
+ * Submits multipart FormData directly to the live Ashoka Group ATS public careers API.
  */
 export async function submitCareerApplication(
   payload: AtsApplicationPayload,
   rawResumeFile: File
 ): Promise<ApplicationSubmissionResult> {
-  const liveAtsBaseUrl = process.env.NEXT_PUBLIC_ATS_API_URL?.trim();
+  const liveAtsBaseUrl = (process.env.NEXT_PUBLIC_ATS_API_URL || "").trim();
 
-  if (liveAtsBaseUrl) {
-    const formData = new FormData();
-    formData.append("resume", rawResumeFile);
-    formData.append("payload", JSON.stringify(payload));
-
-    const res = await fetch(
-      `${liveAtsBaseUrl.replace(/\/$/, "")}/public/applications`,
-      {
-        method: "POST",
-        body: formData,
-      }
+  if (!liveAtsBaseUrl) {
+    throw new Error(
+      "Careers application service is currently unavailable. Please try again shortly."
     );
-
-    if (!res.ok) {
-      throw new Error(
-        `ATS submission failed (${res.status}). Please try again shortly.`
-      );
-    }
-
-    const data = await res.json();
-    return {
-      success: true,
-      isMockSubmission: false,
-      referenceId: data.referenceId || data.id || `ATS-${payload.atsJobId}`,
-      atsJobId: payload.atsJobId,
-      jobTitle: payload.jobTitle,
-      linkedFormId: payload.screeningSubmission?.formId ?? null,
-      linkedFormName: payload.screeningSubmission?.formName ?? null,
-      linkedQuizId: payload.quizSubmission?.quizId ?? null,
-      linkedQuizName: payload.quizSubmission?.quizName ?? null,
-      message:
-        data.message ||
-        "Your application has been submitted to Styluxe Salons.",
-      payload,
-    };
   }
 
-  // Simulate realistic network latency in static mock preview mode
-  await new Promise((resolve) => setTimeout(resolve, 650));
+  const formData = new FormData();
+  formData.append("atsJobId", payload.atsJobId);
+  formData.append("jobSlug", payload.jobSlug);
+  formData.append("jobTitle", payload.jobTitle);
+  formData.append("brand", payload.brand);
+  formData.append("organization", payload.organization);
+  formData.append("source", "styluxe-careers-web");
+  formData.append("fullName", payload.fullName.trim());
+  formData.append("email", payload.email.trim());
+  formData.append("mobileNumber", payload.mobileNumber.trim());
+  formData.append("resume", rawResumeFile, rawResumeFile.name);
 
-  const randomSuffix = Math.random().toString(36).slice(2, 7).toUpperCase();
-  const demoRef = `DEMO-STX-${randomSuffix}`;
+  if (payload.screeningSubmission) {
+    formData.append(
+      "screeningSubmission",
+      JSON.stringify({
+        customFormId: payload.screeningSubmission.formId,
+        formName: payload.screeningSubmission.formName,
+        answers: payload.screeningSubmission.answers,
+      })
+    );
+  }
 
+  if (payload.quizSubmission) {
+    const responses = Object.entries(payload.quizSubmission.answers || {}).map(
+      ([questionId, selectedOptionIndex]) => ({
+        questionId,
+        selectedOptionIndex,
+      })
+    );
+    formData.append(
+      "quizSubmission",
+      JSON.stringify({
+        customQuizId: payload.quizSubmission.quizId,
+        quizName: payload.quizSubmission.quizName,
+        responses,
+        timedOut: payload.quizSubmission.timedOut,
+        timeSpentSeconds: payload.quizSubmission.timeSpentSeconds,
+        startedAt: payload.quizSubmission.startedAt,
+        completedAt: payload.quizSubmission.completedAt,
+      })
+    );
+  }
+
+  const res = await fetch(
+    `${liveAtsBaseUrl.replace(/\/+$/, "")}/applications`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => ({}));
+    throw new Error(
+      errorBody?.message ||
+        `ATS submission failed (${res.status}). Please try again shortly.`
+    );
+  }
+
+  const data = await res.json();
   return {
     success: true,
-    isMockSubmission: true,
-    referenceId: demoRef,
+    isMockSubmission: false,
+    referenceId:
+      data.applicationId || data.referenceId || data.id || `ATS-${payload.atsJobId}`,
     atsJobId: payload.atsJobId,
     jobTitle: payload.jobTitle,
     linkedFormId: payload.screeningSubmission?.formId ?? null,
@@ -522,7 +659,8 @@ export async function submitCareerApplication(
     linkedQuizId: payload.quizSubmission?.quizId ?? null,
     linkedQuizName: payload.quizSubmission?.quizName ?? null,
     message:
-      "Static demo submission complete. No data was sent to a live database — this preview validates the full application payload and candidate flow.",
+      data.message ||
+      "Your application has been submitted to Styluxe Salons.",
     payload,
   };
 }

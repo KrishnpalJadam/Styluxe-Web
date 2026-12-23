@@ -13,21 +13,16 @@ import {
 } from "lucide-react";
 import { Header, Footer, JsonLd } from "../../components";
 import {
-  getAllCareerJobs,
+  fetchLiveCareerJobBySlug,
   getAssessmentQuizById,
-  getCareerJobBySlug,
   getScreeningFormById,
 } from "../careers-data";
 import { ApplyForm } from "../ApplyForm";
 import "../careers.css";
 
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.styluxe.in";
-
-export async function generateStaticParams() {
-  return getAllCareerJobs().map((job) => ({ slug: job.slug }));
-}
 
 export async function generateMetadata({
   params,
@@ -35,7 +30,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const job = getCareerJobBySlug(slug);
+  const job = await fetchLiveCareerJobBySlug(slug);
 
   if (!job) {
     return {
@@ -89,14 +84,16 @@ export default async function JobDetailsPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const job = getCareerJobBySlug(slug);
+  const job = await fetchLiveCareerJobBySlug(slug);
 
   if (!job) {
     notFound();
   }
 
-  const screeningForm = getScreeningFormById(job.customFormId);
-  const assessmentQuiz = getAssessmentQuizById(job.customQuizId);
+  const screeningForm =
+    job.screeningForm ?? getScreeningFormById(job.customFormId);
+  const assessmentQuiz =
+    job.assessmentQuiz ?? getAssessmentQuizById(job.customQuizId);
   const hasSelectionAssessments = Boolean(screeningForm || assessmentQuiz);
 
   const jobUrl = `${siteUrl}/careers/${job.slug}/`;

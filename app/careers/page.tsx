@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Award, GraduationCap, HeartHandshake, Sparkles } from "lucide-react";
 import { Header, Footer, JsonLd } from "../components";
-import { getAllCareerJobs } from "./careers-data";
+import { fetchLiveCareerJobs } from "./careers-data";
 import { CareersClient } from "./CareersClient";
 import "./careers.css";
 
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.styluxe.in";
 
@@ -49,8 +49,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function CareersPage() {
-  const jobs = getAllCareerJobs();
+export default async function CareersPage() {
+  const jobs = (await fetchLiveCareerJobs()) || [];
 
   const careersSchema = {
     "@context": "https://schema.org",

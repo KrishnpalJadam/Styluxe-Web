@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   type CareerJob,
+  fetchLiveCareerJobs,
   getAssessmentQuizById,
   getScreeningFormById,
 } from "./careers-data";
@@ -24,7 +25,8 @@ interface CareersClientProps {
   jobs: CareerJob[];
 }
 
-export function CareersClient({ jobs }: CareersClientProps) {
+export function CareersClient({ jobs: initialJobs }: CareersClientProps) {
+  const [jobs, setJobs] = useState<CareerJob[]>(initialJobs);
   const [keywordQuery, setKeywordQuery] = useState("");
   const [locationQuery, setLocationQuery] = useState("");
   const [selectedDepartment, setSelectedDepartment] = useState("All");
@@ -33,6 +35,18 @@ export function CareersClient({ jobs }: CareersClientProps) {
 
   // Accessible Quick Apply Modal state
   const [activeModalJob, setActiveModalJob] = useState<CareerJob | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchLiveCareerJobs().then((liveJobs) => {
+      if (!cancelled && liveJobs) {
+        setJobs(liveJobs);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const departments = useMemo(
     () => ["All", ...Array.from(new Set(jobs.map((j) => j.department)))],
@@ -127,10 +141,10 @@ export function CareersClient({ jobs }: CareersClientProps) {
   }, [activeModalJob]);
 
   const activeModalForm = activeModalJob
-    ? getScreeningFormById(activeModalJob.customFormId)
+    ? activeModalJob.screeningForm ?? getScreeningFormById(activeModalJob.customFormId)
     : null;
   const activeModalQuiz = activeModalJob
-    ? getAssessmentQuizById(activeModalJob.customQuizId)
+    ? activeModalJob.assessmentQuiz ?? getAssessmentQuizById(activeModalJob.customQuizId)
     : null;
 
   return (
@@ -248,8 +262,10 @@ export function CareersClient({ jobs }: CareersClientProps) {
         {filteredJobs.length > 0 ? (
           <div className="stx-careers-grid">
             {filteredJobs.map((job) => {
-              const screeningForm = getScreeningFormById(job.customFormId);
-              const assessmentQuiz = getAssessmentQuizById(job.customQuizId);
+              const screeningForm =
+                job.screeningForm ?? getScreeningFormById(job.customFormId);
+              const assessmentQuiz =
+                job.assessmentQuiz ?? getAssessmentQuizById(job.customQuizId);
               const hasAnyAssessment = Boolean(screeningForm || assessmentQuiz);
 
               return (
