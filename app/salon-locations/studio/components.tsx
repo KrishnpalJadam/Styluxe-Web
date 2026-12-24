@@ -796,7 +796,9 @@ export function StoreSections() {
       let destLat = centre?.latitude != null ? Number(centre.latitude) : null;
       let destLng = centre?.longitude != null ? Number(centre.longitude) : null;
       if (destLat == null || destLng == null) {
-        const geocoded = await geocodeAddressOsm(`${centreName}, ${address}`);
+        const areaQuery = [centre?.locality, centre?.city, centre?.state, centre?.country].filter(Boolean).join(", ");
+        const cityQuery = [centre?.city, centre?.state, centre?.country].filter(Boolean).join(", ");
+        const geocoded = await geocodeAddressOsm(`${centreName}, ${address}`, [areaQuery, cityQuery]);
         if (geocoded) {
           destLat = geocoded.lat;
           destLng = geocoded.lng;

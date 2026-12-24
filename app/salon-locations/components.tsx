@@ -110,6 +110,7 @@ export default function OurCentresContent() {
   const [userCoords, setUserCoords] = useState<LatLng | null>(null);
   const [distancesBySalonId, setDistancesBySalonId] = useState<Record<string, DrivingDistanceInfo>>({});
   const [locating, setLocating] = useState(false);
+  const [computingOsrm, setComputingOsrm] = useState(false);
   const [locationError, setLocationError] = useState("");
   const [appliedFilters, setAppliedFilters] = useState({
     country: "India",
@@ -120,7 +121,23 @@ export default function OurCentresContent() {
 
   useEffect(() => {
     const cached = getCachedUserCoords();
-    if (cached) setUserCoords(cached);
+    if (cached) {
+      setUserCoords(cached);
+      return;
+    }
+    // If user already granted geolocation permission earlier, auto-fetch silently
+    if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" as PermissionName })
+        .then((perm) => {
+          if (perm.state === "granted") {
+            requestBrowserLocation()
+              .then((coords) => setUserCoords(coords))
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -160,22 +177,29 @@ export default function OurCentresContent() {
     if (!userCoords || allSalons.length === 0) return;
     let active = true;
     async function computeOsrm() {
-      const destinations: Array<{ id: string | number; lat: number; lng: number }> = [];
-      for (const s of allSalons) {
-        if (s.latitude != null && s.longitude != null) {
-          destinations.push({ id: s.id, lat: Number(s.latitude), lng: Number(s.longitude) });
-        } else {
-          const query = [s.address, s.locality, s.city, s.state, s.country].filter(Boolean).join(", ");
-          const geocoded = await geocodeAddressOsm(query);
-          if (geocoded) {
-            destinations.push({ id: s.id, lat: geocoded.lat, lng: geocoded.lng });
+      setComputingOsrm(true);
+      try {
+        const destinations: Array<{ id: string | number; lat: number; lng: number }> = [];
+        for (const s of allSalons) {
+          if (s.latitude != null && s.longitude != null) {
+            destinations.push({ id: s.id, lat: Number(s.latitude), lng: Number(s.longitude) });
+          } else {
+            const fullQuery = [s.address, s.city, s.state, s.country].filter(Boolean).join(", ");
+            const areaQuery = [s.locality, s.city, s.state, s.country].filter(Boolean).join(", ");
+            const cityQuery = [s.city, s.state, s.country].filter(Boolean).join(", ");
+            const geocoded = await geocodeAddressOsm(fullQuery, [areaQuery, cityQuery]);
+            if (geocoded) {
+              destinations.push({ id: s.id, lat: geocoded.lat, lng: geocoded.lng });
+            }
           }
         }
-      }
-      if (!active || destinations.length === 0) return;
-      const results = await fetchOsrmDrivingDistances(userCoords!, destinations);
-      if (active) {
-        setDistancesBySalonId(results);
+        if (!active || destinations.length === 0) return;
+        const results = await fetchOsrmDrivingDistances(userCoords!, destinations);
+        if (active) {
+          setDistancesBySalonId(results);
+        }
+      } finally {
+        if (active) setComputingOsrm(false);
       }
     }
     computeOsrm();
@@ -417,7 +441,7 @@ export default function OurCentresContent() {
               <button
                 type="button"
                 onClick={handleLocateMe}
-                disabled={locating}
+                disabled={locating || computingOsrm}
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
@@ -429,16 +453,18 @@ export default function OurCentresContent() {
                   color: userCoords ? "#0d3b26" : "#faf7f2",
                   fontSize: 13,
                   fontWeight: 600,
-                  cursor: locating ? "not-allowed" : "pointer",
+                  cursor: locating || computingOsrm ? "not-allowed" : "pointer",
                   whiteSpace: "nowrap"
                 }}
               >
                 <Navigation size={15} />
                 {locating
-                  ? "Calculating Distance..."
-                  : userCoords
-                    ? "Refresh Distance (OSRM)"
-                    : "Show Distance From Me"}
+                  ? "Getting Your Location..."
+                  : computingOsrm
+                    ? "Calculating Driving Distance..."
+                    : userCoords
+                      ? "Refresh Distance (OSRM)"
+                      : "Show Distance From Me"}
               </button>
 
               <label className="tm-sort-field">

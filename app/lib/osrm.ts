@@ -59,28 +59,38 @@ export function requestBrowserLocation(): Promise<LatLng> {
   });
 }
 
-export async function geocodeAddressOsm(query: string): Promise<LatLng | null> {
-  const key = query.trim().toLowerCase();
-  if (!key) return null;
-  if (geocodeCache.has(key)) return geocodeCache.get(key) || null;
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`
-    );
-    if (!res.ok) {
+export async function geocodeAddressOsm(
+  query: string,
+  fallbackQueries: string[] = []
+): Promise<LatLng | null> {
+  const candidates = [query, ...fallbackQueries]
+    .map((q) => String(q || "").trim())
+    .filter(Boolean);
+
+  for (const candidate of candidates) {
+    const key = candidate.toLowerCase();
+    if (geocodeCache.has(key)) {
+      const cached = geocodeCache.get(key);
+      if (cached) return cached;
+      continue;
+    }
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(candidate)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data[0]) {
+          const coords = { lat: Number(data[0].lat), lng: Number(data[0].lon) };
+          geocodeCache.set(key, coords);
+          return coords;
+        }
+      }
       geocodeCache.set(key, null);
-      return null;
+    } catch {
+      geocodeCache.set(key, null);
     }
-    const data = await res.json();
-    if (Array.isArray(data) && data[0]) {
-      const coords = { lat: Number(data[0].lat), lng: Number(data[0].lon) };
-      geocodeCache.set(key, coords);
-      return coords;
-    }
-  } catch {
-    // ignore
   }
-  geocodeCache.set(key, null);
   return null;
 }
 
