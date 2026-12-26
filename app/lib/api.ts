@@ -4,7 +4,8 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_SKILLIFY_API_URL ||
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://cafeposbackend-production.up.railway.app/api/v1";
+  // "https://cafeposbackend-production.up.railway.app/api/v1";
+  "https://185.158.66.148.host.secureserver.net/respark-api/api/v1";
 
 export const SALON_SLUG =
   process.env.NEXT_PUBLIC_SALON_SLUG || "skillify";
